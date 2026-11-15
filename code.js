@@ -8,10 +8,12 @@ const half_of_map = size_of_map / 2;
 const border_min = (size_of_map / 2) - size_of_map;
 const border_max = size_of_map / 2;
 const fpsNadpis = document.getElementById("FPS_show");
+let cross = document.getElementById("cross");
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace; 
+renderer.autoClear = false;
 
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -31,6 +33,20 @@ scene.background = new THREE.Color(0x87ceeb);
 
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
 scene.add(ambientLight);
+
+const ui_scene = new THREE.Scene();
+const uiCamera = new THREE.OrthographicCamera(
+  -window.innerWidth / 2, window.innerWidth / 2,
+  window.innerHeight / 2, -window.innerHeight / 2,
+  1, 10
+);
+uiCamera.position.z = 5;
+
+let inventory_width = window.innerWidth / 1.33333;
+let inventory_height = window.innerHeight / 1.33333;
+const inventory_geometry = new THREE.PlaneGeometry(inventory_width, inventory_height);
+
+const sleep_screen = new THREE.PlaneGeometry(window.innerWidth,window.innerHeight);
 
 const texture_loader = new THREE.TextureLoader();
 const wood_house_wall_texture = texture_loader.load('./sources/images/wood_house_wall_texture(1)(1).png');
@@ -85,8 +101,22 @@ const villager_hair_mat = new THREE.MeshStandardMaterial({ map: villager_hair_te
 const villager_neck_mat = new THREE.MeshStandardMaterial({ map: villager_neck_tex});
 const villager_down_mat = new THREE.MeshStandardMaterial({ map: villager_down_tex});
 const bed_pillow_mat = new THREE.MeshStandardMaterial({ map: bed_up});
-const bed_long_side_mat = new THREE.MeshStandardMaterial({ map: bed_long_side});
-const bed_short_side_mat = new THREE.MeshStandardMaterial({ map: bed_short_side});
+const inventory_mraterial = new THREE.MeshBasicMaterial({ color: 0x808080});
+const sleep_screen_material = new THREE.MeshBasicMaterial({ color: 0x000000,transparent: true,opacity:0.001 });
+
+const bed_long_side_mat = new THREE.MeshStandardMaterial({
+    map: bed_long_side,
+    transparent: true,
+    alphaTest: 0.01,
+    side: THREE.DoubleSide
+});
+
+const bed_short_side_mat = new THREE.MeshStandardMaterial({
+    map: bed_short_side,
+    transparent: true,
+    alphaTest: 0.01,
+    side: THREE.DoubleSide
+});
 
 const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
 directionalLight.position.set(5, 10, 7);
@@ -158,7 +188,7 @@ const bed_material = [
   bed_long_side_mat,
   bed_long_side_mat,
   bed_pillow_mat,
-  ,
+  bed_pillow_mat,
   bed_short_side_mat,
   bed_short_side_mat,
 ];/*}}}*/
@@ -194,6 +224,21 @@ class Doors
   }
 }/*}}}*/
 
+class Beds
+{/*{{{*/
+  constructor()
+  {
+    this.x = 0;
+    this.y = 0;
+    this.z = 0;
+    this.id = g_id++;
+    this.geometry = 0;
+    this.mesh = 0;
+    this.sleep_on_this = 0;
+    beds[this.id] = this;
+  }
+}/*}}}*/
+
 class Mods
 {/*{{{*/
   constructor()
@@ -221,7 +266,7 @@ class Mods
     this.dialog = 0;
     this.max_dialog = 3;
     this.next_dialog = 0;
-    this.type_of_dialog = Math.round(Math.random());
+    this.type_of_dialog = 0;
     this.last_dialog = 0;
     this.text_sprite = null;
     this.face_texture = 0;
@@ -293,7 +338,7 @@ class Mods
           this.angel = this.wanted_angel;
           this.angel_is_ok = 1;
         }
-        if (this.angel_is_ok == 1 && d <= this.speed || d == 0)
+        if (this.angel_is_ok == 1 && (d <= this.speed || d == 0))
         {
           this.x = this.next_cil_x;
           this.z = this.next_cil_z;
@@ -402,9 +447,13 @@ class Mods
           {
             this.text_sprite = make_text("Co je?", this.x, this.y + 3.875, this.z);
           }
-          else
+          else if (this.type_of_dialog == 1)
           {
             this.text_sprite = make_text("Co potřebuješ?", this.x, this.y + 3.875, this.z);
+          }
+          else
+          {
+            this.text_sprite = make_text("Pomůžeš mi?", this.x, this.y + 3.875, this.z);
           }
         }
         else if (this.dialog == 2)
@@ -413,9 +462,13 @@ class Mods
           {
             this.text_sprite = make_text("Aha to jsi ty.", this.x, this.y + 3.875, this.z);
           }
-          else
+          else if (this.type_of_dialog == 0)
           {
             this.text_sprite = make_text("Nevidíš že mám práci.", this.x, this.y + 3.875, this.z);
+          }
+          else
+          {
+            this.text_sprite = make_text("Ztratili se mi slepice.", this.x, this.y + 3.875, this.z);
           }
         }
         else if (this.dialog == 3)
@@ -424,9 +477,13 @@ class Mods
           {
             this.text_sprite = make_text("Jdi pryč.", this.x, this.y + 3.875, this.z);
           }
-          else
+          else if (this.type_of_dialog == 0)
           {
             this.text_sprite = make_text("TÁHNI.", this.x, this.y + 3.875, this.z);
+          }
+          else
+          {
+            this.text_sprite = make_text("dones je ke me domu", this.x, this.y + 3.875, this.z);
           }
         }
       }
@@ -503,6 +560,8 @@ const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const mouse_control = new PointerLockControls(camera, document.body);
 const floor_geometry = new THREE.PlaneGeometry(size_of_map, size_of_map, 1, 1);
+let inventar = new THREE.Mesh(inventory_geometry,inventory_mraterial);
+let sleep_sceen = new THREE.Mesh(sleep_screen,sleep_screen_material);
 const floor = new THREE.Mesh(floor_geometry, floor_material);
 const cube_geometry = new THREE.BoxGeometry(1,1,1);
 const arm_geometry = new THREE.BoxGeometry(0.2, 0.2, 1.5);
@@ -511,6 +570,8 @@ const arm_mesh = new THREE.Mesh(arm_geometry, arm_material);
 const arm2_mesh = new THREE.Mesh(arm_geometry, arm_material);
 const smer_pohybu = new THREE.Vector3();
 const jdu_v_bok = new THREE.Vector3();
+inventar.position.set(0, 0, 0);
+sleep_sceen.position.set(0, 0, 0);
 
 //upload all sounds
 const zvuk_buchu = new Audio('./sources/sounds/buch_sound.wav');
@@ -520,6 +581,7 @@ const wooden_door_open = new Audio('./sources/sounds/wooden_door_open.wav');
 const wooden_door_close = new Audio('./sources/sounds/wooden_door_close.wav');
 const chicken_sound_1 = new Audio('./sources/sounds/chicken_1_sound.wav');
 const chicken_sound_2 = new Audio('./sources/sounds/chicken_2_sound.wav');
+const snoring = new Audio('./sources/sounds/snoring.wav');
 footstep1.volume = 0.40;
 wooden_door_close.volume = 0.40;
 wooden_door_open.volume = 0.40;
@@ -550,6 +612,12 @@ let cas_zmneny_noc_a_dne = 0;
 let random_footstep = 0;
 let frame_per_second = 0;
 let mluvim = 0;
+let je_slepicar = 0;
+let inventory = 0;
+let sleep = 0;
+let arms_visible = 1;
+let last_arms_visible = 1;
+let liyng_and_sleping = 0;
 const max_HP = 100;
 const barva_den = new THREE.Color(0x87ceeb);
 const barva_noc = new THREE.Color(0x111122); 
@@ -560,6 +628,7 @@ let mods = {};
 let pieces = {};
 let raycaster_all = [];
 let villagers = {};
+let beds = {};
 
 arm2_mesh.position.set(-0.4, -0.7, -0.9);
 camera.add(arm2_mesh);
@@ -577,7 +646,7 @@ setInterval(show_FPS,1000);
 setInterval(onPointerDown,120);
 
 document.addEventListener('click', () => { 
-  if (in_game == 1 && buch == 0 && mluvim == 0)/*{{{*/
+  if (in_game == 1 && buch == 0 && mluvim == 0 && inventory == 0 && sleep == 0)/*{{{*/
   {
     if (W_key == 1 )
     {
@@ -615,18 +684,28 @@ if (in_game == 0)
   number_of_rooms = Math.floor(Math.random() * 7) + 4;
   for (let i = 0;i < number_of_rooms;i++)
   {
-    spawn_mods("villager");
+    if (i == 1)
+    {
+      spawn_mods("villager",1);
+    }
+    else
+    {
+      spawn_mods("villager",0);
+    }
   }
   number_of_rooms = Math.floor(Math.random() * 7) + 4;
   for (let i = 0;i < number_of_rooms;i++)
   {
-    spawn_mods("chicken");
+    spawn_mods("chicken",0);
   }
 
 }/*}}}*/
 
 document.addEventListener('click', () => { 
-  mouse_control.lock();/*{{{*/
+  if (inventory == 0)
+  {
+    mouse_control.lock();/*{{{*/
+  }
   if (!document.fullscreenElement) {
     document.documentElement.requestFullscreen()
       .catch((err) => {
@@ -641,9 +720,9 @@ mouse_control.addEventListener('lock', () => { in_game = 1; });
 mouse_control.addEventListener('unlock', () => { in_game = 0; });
 
 window.addEventListener('keydown', (event) => {
-  if (mluvim == 0)
+  if (mluvim == 0 && inventory == 0 && sleep == 0)/*{{{*/
   {
-    if (event.ctrlKey && (event.code === 'KeyW' || event.code === 'ArrowUp')) /*{{{*/
+    if (event.ctrlKey && (event.code === 'KeyW' || event.code === 'ArrowUp')) 
     {
       event.preventDefault();
       W_key = 1;
@@ -676,7 +755,7 @@ window.addEventListener('keydown', (event) => {
       }
       if (event.code === 'Space' && jump == 0)
       {
-        if (can_I_jump(camera.position.x,camera.position.z))
+        if (can_I_jump(camera.position.x,camera.position.z) && floor_gravitation == 0)
         {
           jump = 1;
           last_jump_x = camera.position.x;
@@ -691,6 +770,50 @@ window.addEventListener('keydown', (event) => {
       {
         E_key = 1;
       }
+    }
+  }
+  if (event.code === 'KeyI')
+  {
+    if (inventory == 0)
+    {
+      inventory = 1;
+      mouse_control.unlock();
+      cross.style.display = "none";
+      ui_scene.add(inventar);
+    }
+    else
+    {
+      inventory = 0;
+      mouse_control.lock();
+      cross.style.display = "inline";
+      ui_scene.remove(inventar);
+    }
+  }
+  if (event.code === 'ShiftLeft')
+  {
+    if (sleep == 1)
+    {
+      sleep = 0;
+      arms_visible = 1;
+      for(const id in beds)
+      {
+        const bed = beds[id];
+        if (bed.sleep_on_this == 1)
+        {
+          camera.position.x = bed.x + 2;
+          bed.sleep_on_this = 0;
+          liyng_and_sleping = 0;
+          ui_scene.remove(sleep_sceen);
+          cross.style.display = "inline";
+        }
+      }
+    }
+    if (inventory == 1)
+    {
+      inventory = 0;
+      mouse_control.lock();
+      cross.style.display = "inline";
+      ui_scene.remove(inventar);
     }
   }
 });/*}}}*/
@@ -737,7 +860,7 @@ window.addEventListener('keyup', (event) => {
 function animate() 
 {/*{{{*/
   requestAnimationFrame(animate);
-  
+
   if (last_HP != HP)
   {
     update_HP(HP);
@@ -774,7 +897,7 @@ function animate()
 
             let index = (next_z + half_of_map) * size_of_map + (next_x + half_of_map);
 
-            if (world_plan[index] !== 1 || world_plan[index] !== 3)
+            if (world_plan[index] !== 1 && world_plan[index] !== 3)
             {
                mob.cil_x = next_x;
                 mob.cil_z = next_z;
@@ -800,7 +923,91 @@ function animate()
   }
   
   frame_per_second += 1;
+  renderer.clear();
   renderer.render(scene, camera);
+  if (inventory == 1 || sleep == 1)
+  {
+    renderer.clearDepth();
+    renderer.render(ui_scene, uiCamera);
+  }
+  
+  if (sleep == 1)
+  {
+    if (liyng_and_sleping == 0)
+    {
+      for (const id in beds)
+      {
+        const bed = beds[id];
+        if (bed.sleep_on_this == 1)
+        {
+          camera.position.y = bed.y + 0.6;
+          camera.position.z = bed.z;
+          camera.position.x = bed.x + 0.25;
+          arms_visible = 0;
+          liyng_and_sleping = 1;
+          chicken_sound_1.volume = 0.5;
+          chicken_sound_2.volume = 0.5;
+        }
+        ui_scene.add(sleep_sceen);
+      }
+    }
+    camera.lookAt(
+        camera.position.x - 1,
+        camera.position.y,
+        camera.position.z
+    );
+    
+    if (sleep_screen_material.opacity >= 0.5 && sleep == 1)
+    {
+        if (snoring.paused)
+        {
+            snoring.play();
+        }
+    }
+
+    if (sleep_screen_material.opacity < 1)
+    {
+      const posun = 0.1;
+      if (sleep_screen_material.opacity + posun > 1)
+      {
+        sleep_screen_material.opacity = 1;
+      }
+      else
+      {
+        sleep_screen_material.opacity += 0.01;
+        chicken_sound_1.volume -= 0.005;
+        chicken_sound_2.volume -= 0.005;
+      }
+    }
+    cas_zmneny_noc_a_dne += 0.001;
+  }
+  else
+  {
+    chicken_sound_1.volume = 1;
+    chicken_sound_2.volume = 1;
+    sleep_screen_material.opacity = 0.001
+  }
+
+  if (sleep == 0 && !snoring.paused)
+  {
+      snoring.pause();
+      snoring.currentTime = 0;
+  }
+
+  if (arms_visible != last_arms_visible)
+  {
+    if (arms_visible == 1)
+    {
+      camera.add(arm2_mesh);
+      camera.add(arm_mesh);
+    }
+    else
+    {
+      camera.remove(arm2_mesh);
+      camera.remove(arm_mesh);
+    }
+    last_arms_visible = arms_visible;
+  }
 
   if (frame_per_second % 20 === 0)
   {
@@ -1074,7 +1281,7 @@ function map_g_rooms(x, z)
 
   function create_wall_cube(wall_x, wall_z, wall_y,door_axis) 
   {
-    if (wall_y != 4)
+    if (wall_y != 4 && wall_y != 10)
     {
       let cube = new Walls();
       cube.x = wall_x;
@@ -1083,7 +1290,7 @@ function map_g_rooms(x, z)
       {
         cube.y = 2;
         cube.geometry = new THREE.BoxGeometry(1, 4, 1);
-        cube.geometry.translate(wall_x,2,wall_z)
+        cube.geometry.translate(wall_x,cube.y,wall_z)
         cube.mesh = new THREE.Group(cube.geometry,wood_wall_material);
         add_wall_part(cube.geometry,wood_wall_material);
       }
@@ -1091,7 +1298,7 @@ function map_g_rooms(x, z)
       {
         cube.y = 3.2;
         cube.geometry = new THREE.BoxGeometry(1, 1.6, 1);
-        cube.geometry.translate(wall_x,3.2,wall_z)
+        cube.geometry.translate(wall_x,cube.y,wall_z)
         cube.mesh = new THREE.Group(cube.geometry,door_block_materialy);
         add_wall_part(cube.geometry,door_block_materialy);
         create_wall_cube(cube.x, cube.z, 4,door_axis);
@@ -1100,30 +1307,13 @@ function map_g_rooms(x, z)
       {
         cube.y = 4.5;
         cube.geometry = new THREE.BoxGeometry(1, 1, 1);
-        cube.geometry.translate(wall_x,4.5,wall_z)
+        cube.geometry.translate(wall_x,cube.y,wall_z)
         cube.mesh = new THREE.Group(cube.geometry,roof_block_materialy);
         add_wall_part(cube.geometry,roof_block_materialy);
       }
-      else if (wall_y == 10)
-      {
-        cube.y = 0.5;
-        cube.geometry = new THREE.BoxGeometry(1.5, 1, 3);
-        cube.mesh = new THREE.Mesh(cube.geometry,bed_material);
-        cube.mesh.position.set(cube.x + 0.25,cube.y,cube.z + 1);
-        scene.add(cube.mesh);
-      }
-
       if (wall_y != 5 && wall_y != 10) 
       {
         world_plan[(cube.z + half_of_map) * size_of_map + cube.x + half_of_map] = 1;
-      }
-      else if (wall_y == 10)
-      {
-        for (let dz = 0; dz < 3; dz++) 
-        {
-          world_plan[(cube.z + dz + half_of_map) * size_of_map + cube.x + half_of_map] = 3;
-          world_plan[(cube.z + dz + half_of_map) * size_of_map + (cube.x + 1) + half_of_map] = 3;
-        }
       }
     }
     else if (wall_y == 4)
@@ -1162,6 +1352,23 @@ function map_g_rooms(x, z)
         door.open = 0;
 
       world_plan[(door.z + half_of_map) * size_of_map + door.x + half_of_map] = 1;
+    }
+    else if (wall_y == 10)
+    {
+      let bed = new Beds();
+      bed.y = 0.5;
+      bed.x = wall_x;
+      bed.z = wall_z;
+      bed.geometry = new THREE.BoxGeometry(1.5, 1, 3);
+      bed.mesh = new THREE.Mesh(bed.geometry,bed_material);
+      bed.mesh.position.set(bed.x + 0.25,bed.y,bed.z + 1);
+      beds[bed.id] = bed;
+      scene.add(bed.mesh);
+      for (let dz = 0; dz < 3; dz++) 
+      {
+        world_plan[(bed.z + dz + half_of_map) * size_of_map + bed.x + half_of_map] = 3;
+        world_plan[(bed.z + dz + half_of_map) * size_of_map + (bed.x + 1) + half_of_map] = 3;
+      }
     }
   }
   function add_wall_part(geometry, material)
@@ -1449,6 +1656,8 @@ function move_player(dx, dz)
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    inventory_width = window.innerWidth / 1.33333;
+    inventory_height = window.innerheight / 1.33333;
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
 /*}}}*/
@@ -1571,14 +1780,7 @@ function am_I_movign()
 
       se_pohybuje = true;
 
-      if (Shift_key == 0)
-      {
-        footstep1.play();
-      }
-      else if (crouch == 0)
-      {
-        footsteps_running.play();
-      }
+      footstep1.play();
     }
 
     if (D_key === 1) 
@@ -1590,14 +1792,7 @@ function am_I_movign()
 
       se_pohybuje = true;
 
-      if (Shift_key == 0)
-      {
-        footstep1.play();
-      }
-      else
-      {
-        footsteps_running.play();
-      }
+      footstep1.play();
     }
 
     if (A_key === 1) 
@@ -1609,14 +1804,7 @@ function am_I_movign()
 
       se_pohybuje = true;
 
-      if (Shift_key == 0)
-      {
-        footstep1.play();
-      }
-      else
-      {
-        footsteps_running.play();
-      }
+      footstep1.play();
     }
 
     if (se_pohybuje === true)
@@ -1633,7 +1821,14 @@ function am_I_movign()
         }
         else if (crouch == 0)
         {
-          arm_position += 2;
+          if (W_key == 1)
+          {
+            arm_position += 2;
+          }
+          else
+          {
+            arm_position++;
+          }
         }
         else if (Shift_key == 1 && crouch == 1)
         {
@@ -1688,18 +1883,21 @@ function am_I_movign()
     arm_mesh.position.set(-2, -5, -2);
   }
 
-  if (crouch == 0)
+  if (sleep == 0)
   {
-    camera.position.y = now_gravitation + 2.3;
-  }
-  else if (crouch == 1)
-  {
-    camera.position.y = now_gravitation + 1.55;
-  }
+    if (crouch == 0)
+    {
+      camera.position.y = now_gravitation + 2.3;
+    }
+    else if (crouch == 1)
+    {
+      camera.position.y = now_gravitation + 1.55;
+    }
 
-  if (floor_gravitation == 1 || floor_gravitation == 2)
-  {
-    camera.position.y = now_gravitation + 1.55;
+    if (floor_gravitation == 1 || floor_gravitation == 2)
+    {
+      camera.position.y = now_gravitation + 1.55;
+    }
   }
 
   if (buch >= 2 && buch <= 50)
@@ -1724,8 +1922,13 @@ function am_I_movign()
 
   if (now_gravitation > floor_gravitation && jump == 0 || jump == 20) 
   {
-    now_gravitation -= 0.20;
+    if (floor_gravitation != 0)
+    {
+      floor_gravitation = 0;
+    }
 
+    now_gravitation -= 0.20;
+    
     if (now_gravitation < floor_gravitation) 
     {
       now_gravitation = floor_gravitation;
@@ -1742,7 +1945,6 @@ function am_I_movign()
     now_gravitation = floor_gravitation;
     jump = 0;
   }
-
 }/*}}}*/
 
 function onPointerDown()
@@ -1757,14 +1959,17 @@ function onPointerDown()
     const door_meshes = door_list.map(door => door.mesh);
     const villager_list = Object.values(villagers);
     const villager_meshes = villager_list.map(villager => villager.mesh);
+    const bed_list = Object.values(beds);
+    const bed_meshes = bed_list.map(bed => bed.mesh);
 
     const all_objects = [
         ...raycaster_all,
         ...door_meshes,
-        ...villager_meshes
+        ...villager_meshes,
+        ...bed_meshes
     ];
 
-    raycaster.far = 5;
+    raycaster.far = 4;
 
     const intersects = raycaster.intersectObjects(all_objects, true);
 
@@ -1776,10 +1981,11 @@ function onPointerDown()
     const hit_mesh = intersects[0].object;
     
     const door = door_list.find(d => d.mesh === hit_mesh);
+    const bed = bed_list.find(b => b.mesh === hit_mesh);
     const villager = villager_list.find(v => 
       v.mesh === hit_mesh || v.mesh.getObjectById(hit_mesh.id) !== undefined
     );
-    if (!door && !villager)
+    if (!door && !villager && !bed)
     {
       return;
     }
@@ -1791,7 +1997,7 @@ function onPointerDown()
         is_player_in_door = 1; 
       }
     }
-    if (door && E_key == 1 && door.opening == 0 && is_player_in_door == 0)
+    if (door && E_key == 1 && door.opening == 0 && is_player_in_door == 0 && inventory == 0) 
     {
       door.open = door.open === 0 ? 1 : 0;
 
@@ -1854,11 +2060,17 @@ function onPointerDown()
           },875);
       }
     }
-    else if (villager && E_key == 1 && villager.mluvim == 0)
+    else if (villager && E_key == 1 && villager.mluvim == 0 && inventory == 0)
     {
       villager.mluvim = 1;
       villager.dialog = 1;
       mluvim = 1;
+    }
+    else if (bed && E_key == 1 && mluvim == 0 && inventory == 0 && sleep == 0)
+    {
+      sleep = 1;
+      bed.sleep_on_this = 1;
+      cross.style.display = "none";
     }
     else
     {
@@ -1870,7 +2082,7 @@ window.addEventListener('contextmenu', (event) => {
     event.preventDefault();
 });/*}}}*/
 
-function spawn_mods(mob)
+function spawn_mods(mob,slepicar)
 {/*{{{*/
   if (mob == "chicken")
   {
@@ -1984,7 +2196,6 @@ function spawn_mods(mob)
     let vse_ok = 0;
     let attemps = 0;
     let villager = new Mods();
-    villagers[villager.id] = villager;
 
     while (vse_ok == 0)
     {
@@ -2010,7 +2221,16 @@ function spawn_mods(mob)
         vse_ok = 1;
       }
     }
-    
+
+    if (slepicar == 1)
+    {
+      villager.type_of_dialog = 2;
+    }
+    else
+    {
+      villager.type_of_dialog = Math.round(Math.random());
+    }
+
     villager.mesh = new THREE.Group();
     
     villager.cil_y = villager.y;
@@ -2089,8 +2309,9 @@ function spawn_mods(mob)
     head.translate(0,3,0);
     const vlastni_head_material = villager_head_material.map(m => m.clone());
     add_villager_part(head, vlastni_head_material, 1);
-
  
+    villagers[villager.id] = villager;
+
     villager.mesh.position.set(
       villager.x,
       villager.y,
@@ -2157,7 +2378,7 @@ function spawn_player()
     position_x = Math.floor(Math.random() * size_of_map + 1) - half_of_map;
     position_z = Math.floor(Math.random() * size_of_map + 1) - half_of_map;
     tries++;
-    if (world_plan[position_z * 80 + position_x] == 1)
+    if (world_plan[(position_z + half_of_map) * 80 + position_x + half_of_map] == 1 || world_plan[(position_z + half_of_map) * 80 + position_x + half_of_map] == 3)
     {
       okkk = 0;
     }
