@@ -311,6 +311,7 @@ class Mods
     this.rotating_only = 0;
     this.rotate_x = 0;
     this.rotate_z = 0;
+    this.holing_me = 0;
     mods[this.id] = this;
   } 
 
@@ -695,6 +696,8 @@ let arms_visible = 1;
 let last_arms_visible = 1;
 let liyng_and_sleping = 0;
 let something_aove_mee = 0;
+let something_in_hand = 0;
+let something_holding = 0;
 const max_HP = 100;
 const barva_den = new THREE.Color(0x87ceeb);
 const barva_noc = new THREE.Color(0x111122); 
@@ -955,8 +958,9 @@ function animate()
   {
     const mob = mods[id];
     let vse_okk = 0;
-    if (mob.any_cil == 0 && mob.rotating_only == 0 && mob.mluvim == 0)
-     {
+    if (mob.any_cil == 0 && mob.rotating_only == 0 && mob.mluvim == 0 && mob.holing_me == 0)
+    {
+      mob.y = 0;
       let will_I_come = Math.floor(Math.random() * 60);
       if (will_I_come == 56)
       {
@@ -1114,6 +1118,32 @@ function animate()
           mob.cil_z = mob.z;
           mob.any_cil = 0;
       }
+    }
+    else if (mob.holing_me == 1)
+    {
+      if (crouch == 0)
+      {
+        mob.y = 0.75;
+      }
+      else
+      {
+        mob.y = 0.15;
+      }
+      const direction = new THREE.Vector3();
+      const distance = 2;
+
+      camera.getWorldDirection(direction);
+      direction.y = 0;
+      direction.normalize();
+
+      mob.x = camera.position.x + direction.x * distance;
+      mob.z = camera.position.z + direction.z * distance;
+
+      mob.mesh.position.set(mob.x, mob.y, mob.z);
+
+      mob.mesh.lookAt(camera.position.x, mob.y, camera.position.z);
+
+      mob.mesh.rotateY(Math.PI);
     }
     mob.move();
     mob.speak();
@@ -2351,7 +2381,7 @@ function onPointerDown(vzdalenost)
       bed.sleep_on_this = 1;
       cross.style.display = "none";
     }
-    else if (chicken && vzdalenost == 2 && sleep == 0 && inventory == 0)
+    else if (chicken && vzdalenost == 2 && sleep == 0 && inventory == 0 && chicken.holing_me == 0)
     {
       chicken.next_cil_x = 0;
       chicken.next_cil_z = 0;
@@ -2391,6 +2421,35 @@ function onPointerDown(vzdalenost)
         chicken.speed = 0.11;
         chicken.utek = 1;
         chicken.any_cil = 1;
+    }
+    if (chicken && E_key == 1)
+    {
+      something_holding = 0;
+      for (const id in mods)
+      {
+        let mob = mods[id];
+        if (mob.type == "chicken")
+        {
+          if (mob.holing_me == 1)
+          {
+            something_holding = 1;
+          }
+        }
+      }
+      if (chicken && E_key == 1 && something_in_hand == 0 && something_holding == 0 && chicken.holing_me == 0)
+      {
+        chicken.rotating_only = 0;
+        chicken.holing_me = 1;
+        chicken.any_cil = 0;
+        something_in_hand = 1;
+      }
+      else if (chicken && E_key == 1 && something_in_hand == 1 && chicken.holing_me == 1)
+      {
+        chicken.rotating_only = 0;
+        chicken.holing_me = 0;
+        chicken.any_cil = 0;
+        something_in_hand = 0;
+      }
     }
     else
     {
