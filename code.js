@@ -59,8 +59,8 @@ uiCamera.position.z = 5;
 let inventory_width = window.innerWidth / 1.33333;
 let inventory_height = window.innerHeight / 1.33333;
 const inventory_geometry = new THREE.PlaneGeometry(inventory_width, inventory_height);
-
 const sleep_screen = new THREE.PlaneGeometry(window.innerWidth,window.innerHeight);
+const E_icone_geometry = new THREE.PlaneGeometry(window.innerWidth / 30,window.innerHeight / 20);
 /*}}}*/
 
 //upload textures
@@ -94,6 +94,8 @@ const bed_long_side = texture_loader.load('./sources/images/side_bed.png');
 const bed_short_side = texture_loader.load('./sources/images/another_side_bed.png');
 const wood_house_floor_tex = texture_loader.load('./sources/images/wood_house_floor.png');
 const wood_fence_tex = texture_loader.load('./sources/images/fence_texture.png');
+const E_icone_tex = texture_loader.load('./sources/images/E_selection.png');
+const villager_body_chicken_tex = texture_loader.load('./sources/images/villager_body_chicken.png');
 /*}}}*/
 
 //work with textures
@@ -125,9 +127,11 @@ const villager_ear2_mat = new THREE.MeshStandardMaterial({ map: villager_ear2_te
 const villager_hair_mat = new THREE.MeshStandardMaterial({ map: villager_hair_tex});
 const villager_neck_mat = new THREE.MeshStandardMaterial({ map: villager_neck_tex});
 const villager_down_mat = new THREE.MeshStandardMaterial({ map: villager_down_tex});
+const villager_body_chicken_mat = new THREE.MeshStandardMaterial({ map: villager_body_chicken_tex});
 const bed_pillow_mat = new THREE.MeshStandardMaterial({ map: bed_up});
 const wood_house_floor_mat = new THREE.MeshStandardMaterial({ map: wood_house_floor_tex});
 const wood_fence_mat = new THREE.MeshStandardMaterial({ map: wood_fence_tex});
+const E_selection_mat = new THREE.MeshBasicMaterial({ map: E_icone_tex});
 const inventory_mraterial = new THREE.MeshBasicMaterial({ color: 0x808080});
 const sleep_screen_material = new THREE.MeshBasicMaterial({ color: 0x000000,transparent: true,opacity:0.001 });
 /*}}}*/
@@ -420,7 +424,7 @@ class Mods
 
           const index = grid_z * size_of_map + grid_x;
 
-          if (world_plan[index] !== 1)
+          if (world_plan[index] !== 1 || world_plan[index] !== 3)
           {
               this.x = nove_x;
               this.z = nove_z;
@@ -510,7 +514,14 @@ class Mods
           }
           else
           {
-            this.text_sprite = make_text("Pomůžeš mi?", this.x, this.y + 3.875, this.z);
+            if (quest == 0)
+            {
+              this.text_sprite = make_text("Pomůžeš mi?", this.x, this.y + 3.875, this.z);
+            }
+            else
+            {
+              this.text_sprite = make_text("Už jsi je tam donesl", this.x, this.y + 3.875, this.z);
+            }
           }
         }
         else if (this.dialog == 2)
@@ -525,7 +536,14 @@ class Mods
           }
           else
           {
-            this.text_sprite = make_text("Ztratili se mi slepice.", this.x, this.y + 3.875, this.z);
+            if (quest == 0)
+            {
+              this.text_sprite = make_text("Ztratili se mi slepice.", this.x, this.y + 3.875, this.z);
+            }
+            else
+            {
+              this.text_sprite = make_text("Děkuji moc", this.x, this.y + 3.875, this.z);
+            }
           }
         }
         else if (this.dialog == 3)
@@ -540,7 +558,14 @@ class Mods
           }
           else
           {
-            this.text_sprite = make_text("dones je do ohrady", this.x, this.y + 3.875, this.z);
+            if (quest == 0)
+            {
+              this.text_sprite = make_text("Dones je do ohrady", this.x, this.y + 3.875, this.z);
+            }
+            else
+            {
+              this.text_sprite = make_text("Tohle mi nikdo neuvěří", this.x, this.y + 3.875, this.z);
+            }
           }
         }
       }
@@ -638,6 +663,7 @@ const mouse_control = new PointerLockControls(camera, document.body);
 const floor_geometry = new THREE.PlaneGeometry(size_of_map, size_of_map, 1, 1);
 let inventar = new THREE.Mesh(inventory_geometry,inventory_mraterial);
 let sleep_sceen = new THREE.Mesh(sleep_screen,sleep_screen_material);
+let E_icon = new THREE.Mesh(E_icone_geometry,E_selection_mat);
 const floor = new THREE.Mesh(floor_geometry, floor_material);
 const cube_geometry = new THREE.BoxGeometry(1,1,1);
 const arm_geometry = new THREE.BoxGeometry(0.2, 0.2, 1.5);
@@ -647,6 +673,7 @@ const arm2_mesh = new THREE.Mesh(arm_geometry, arm_material);
 const smer_pohybu = new THREE.Vector3();
 const jdu_v_bok = new THREE.Vector3();
 inventar.position.set(0, 0, 0);
+E_icon.position.set(0 ,0, 0);
 sleep_sceen.position.set(0, 0, 0);/*}}}*/
 
 //upload all sounds
@@ -698,6 +725,11 @@ let liyng_and_sleping = 0;
 let something_aove_mee = 0;
 let something_in_hand = 0;
 let something_holding = 0;
+let can_E = 0;
+let last_can_E = can_E;
+let fence_x = 0;
+let fence_z = 0;
+let quest = 0;
 const max_HP = 100;
 const barva_den = new THREE.Color(0x87ceeb);
 const barva_noc = new THREE.Color(0x111122); 
@@ -778,7 +810,7 @@ if (in_game == 0)
       spawn_mods("villager",0);
     }
   }
-  number_of_rooms = Math.floor(Math.random() * 7) + 4;
+  number_of_rooms = Math.floor(Math.random() * 7) + 7;
   for (let i = 0;i < number_of_rooms;i++)
   {
     spawn_mods("chicken",0);
@@ -802,8 +834,8 @@ document.addEventListener('click', () => {
 });/*}}}*/
 
 //something
-mouse_control.addEventListener('lock', () => { in_game = 1; });{{{
-mouse_control.addEventListener('unlock', () => { in_game = 0; });}}}
+mouse_control.addEventListener('lock', () => { in_game = 1; });
+mouse_control.addEventListener('unlock', () => { in_game = 0; });
 
 window.addEventListener('keydown', (event) => {
   if (mluvim == 0 && inventory == 0 && sleep == 0)/*{{{*/
@@ -946,6 +978,8 @@ function animate()
 {/*{{{*/
   requestAnimationFrame(animate);
   
+  console.log(`can_E:${can_E},last_can_E:${last_can_E}`);
+
   if (last_HP != HP)
   {
     update_HP(HP);
@@ -954,6 +988,8 @@ function animate()
   let faktor = (Math.sin(cas_zmneny_noc_a_dne) + 1) / 2; 
   scene.background.copy(barva_noc).lerp(barva_den, faktor);
   
+  let pocet_slepic_v_plote = 0;
+
   for (const id in mods)
   {
     const mob = mods[id];
@@ -1123,14 +1159,14 @@ function animate()
     {
       if (crouch == 0)
       {
-        mob.y = 0.75;
+        mob.y = 0.75 + now_gravitation;
       }
       else
       {
-        mob.y = 0.15;
+        mob.y = 0.15 + now_gravitation;
       }
       const direction = new THREE.Vector3();
-      const distance = 2;
+      const distance = 1.25;
 
       camera.getWorldDirection(direction);
       direction.y = 0;
@@ -1155,12 +1191,24 @@ function animate()
     {
       mob.sound();
     }
+    if (mob.x >= fence_x && mob.x <= fence_x + 5)
+    {
+      if (mob.z >= fence_z && mob.z <= fence_z + 5)
+      {
+        pocet_slepic_v_plote++; 
+      }
+    }
+  }
+
+  if (pocet_slepic_v_plote >= 5)
+  {
+    quest = 1;
   }
   
   frame_per_second += 1;
   renderer.clear();
   renderer.render(scene, camera);
-  if (inventory == 1 || sleep == 1)
+  if (inventory == 1 || sleep == 1 || can_E == 1)
   {
     renderer.clearDepth();
     renderer.render(ui_scene, uiCamera);
@@ -1191,7 +1239,7 @@ function animate()
         camera.position.y,
         camera.position.z
     );
-    
+   
     if (sleep_screen_material.opacity >= 0.5 && sleep == 1)
     {
         if (snoring.paused)
@@ -1242,6 +1290,21 @@ function animate()
       camera.remove(arm_mesh);
     }
     last_arms_visible = arms_visible;
+  }
+
+  if (can_E != last_can_E)
+  {
+    if (can_E == 1)
+    {
+      ui_scene.add(E_icon);
+      console.log("neco");
+    }
+    else
+    {
+      ui_scene.remove(E_icon);
+      console.log("neco1");
+    }
+    last_can_E = can_E;
   }
 
   if (frame_per_second % 20 === 0)
@@ -1404,7 +1467,7 @@ function shortesh_path(start_x, start_z, target_x, target_z)
             const next = nz * SIZE + nx;
 
             if (visited[next]) continue;
-            if (world_plan[next] == 1) continue;
+            if (world_plan[next] == 1 || world_plan[next] == 3) continue;
 
             visited[next] = 1;
             parent[next] = current;
@@ -2254,6 +2317,7 @@ function am_I_movign()
 
 function onPointerDown(vzdalenost)
 {/*{{{*/
+    can_E = 0;
     pointer.set(0, 0);
     raycaster.setFromCamera(pointer, camera);
     const door_list = Object.values(doors);
@@ -2279,6 +2343,7 @@ function onPointerDown(vzdalenost)
 
     if (intersects.length === 0)
     {
+        can_E =0;
         return;
     }
 
@@ -2303,6 +2368,14 @@ function onPointerDown(vzdalenost)
       {
         is_player_in_door = 1; 
       }
+    }
+    if (door || bed || villager || chicken)
+    {
+      can_E = 1;
+    }
+    else
+    {
+      can_E = 0;
     }
     if (door && E_key == 1 && door.opening == 0 && is_player_in_door == 0 && inventory == 0) 
     {
@@ -2672,7 +2745,14 @@ function spawn_mods(mob,slepicar)
 
     const body = new THREE.BoxGeometry(1.3,1.5,0.8);
     body.translate(0,1.6,0);
-    add_villager_part(body, body_material,0);
+    if (slepicar == 1)
+    {
+      add_villager_part(body, villager_body_chicken_mat,0);
+    }
+    else
+    {
+      add_villager_part(body, body_material,0);
+    }
 
     const arm1 = new THREE.BoxGeometry(0.5,1.2,0.3);
     arm1.translate(-0.7,1.6,0);
@@ -2756,8 +2836,8 @@ function spawn_player()
   let tries = 0;
   while (okkk == 0)
   {
-    position_x = Math.floor(Math.random() * size_of_map + 1) - half_of_map;
-    position_z = Math.floor(Math.random() * size_of_map + 1) - half_of_map;
+    position_x = Math.floor(Math.random() * size_of_map - 1) - half_of_map;
+    position_z = Math.floor(Math.random() * size_of_map - 1) - half_of_map;
     tries++;
     if (world_plan[(position_z + half_of_map) * 80 + position_x + half_of_map] == 1 || world_plan[(position_z + half_of_map) * 80 + position_x + half_of_map] == 3)
     {
@@ -2832,6 +2912,9 @@ function make_fence()
       }
     }
   }
+
+  fence_x = x;
+  fence_z = z;
   
   function create_fence(x,z,angle)
   {
